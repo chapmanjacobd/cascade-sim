@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -164,7 +165,12 @@ def format_events(net: Network, result: SimulationResult) -> str:
     return "\n".join(lines)
 
 
-def write_html(path: Path, net: Network, results: list[SimulationResult]) -> None:
+def _scenario_section(
+    net: Network,
+    results: list[SimulationResult],
+    *,
+    level: int = 1,
+) -> list[str]:
     colors = ["#d62728", "#1f77b4", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf"]
     width, height = 960, 420
     left, right, top, bottom = 64, 24, 28, 52
@@ -178,22 +184,10 @@ def write_html(path: Path, net: Network, results: list[SimulationResult]) -> Non
     def y_pos(pct: float) -> float:
         return top + plot_h * (1.0 - pct / 100.0)
 
+    title_tag = f"h{level}"
+    sub_tag = f"h{level + 1}"
     parts: list[str] = [
-        "<!doctype html>",
-        "<html lang='en'><head><meta charset='utf-8'>",
-        "<meta name='viewport' content='width=device-width, initial-scale=1'>",
-        f"<title>cascade-sim: {html.escape(net.scenario.name)}</title>",
-        "<style>",
-        "body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:1040px;padding:0 1rem;color:#1b1b1b}",
-        "table{border-collapse:collapse;width:100%;margin:1.5rem 0}",
-        "th,td{border-bottom:1px solid #ddd;padding:.45rem .6rem;text-align:left}",
-        "th{background:#f5f5f5}",
-        "svg{max-width:100%;height:auto;border:1px solid #ddd;border-radius:8px}",
-        "code{background:#f3f3f3;padding:.1rem .3rem;border-radius:4px}",
-        ".legend{display:flex;gap:1rem;flex-wrap:wrap;margin:.75rem 0}",
-        ".swatch{display:inline-block;width:.9rem;height:.9rem;border-radius:2px;margin-right:.35rem}",
-        "</style></head><body>",
-        f"<h1>Dependency cascade simulation: {html.escape(net.scenario.name)}</h1>",
+        f"<{title_tag}>Dependency cascade simulation: {html.escape(net.scenario.name)}</{title_tag}>",
         f"<p>{html.escape(net.scenario.description)}</p>",
         (
             f"<p><strong>Nodes:</strong> {len(net.nodes)} &nbsp; "
@@ -203,7 +197,7 @@ def write_html(path: Path, net: Network, results: list[SimulationResult]) -> Non
         ),
     ]
 
-    parts.append("<h2>Policy comparison</h2>")
+    parts.append(f"<{sub_tag}>Policy comparison</{sub_tag}>")
     parts.append("<table><thead><tr>")
     parts.append(
         "<th>Policy</th><th>Service delivered</th><th>Hours to 90%</th>"
@@ -224,7 +218,7 @@ def write_html(path: Path, net: Network, results: list[SimulationResult]) -> Non
         )
     parts.append("</tbody></table>")
 
-    parts.append("<h2>Service delivered over time</h2>")
+    parts.append(f"<{sub_tag}>Service delivered over time</{sub_tag}>")
     parts.append(
         f"<svg viewBox='0 0 {width} {height}' role='img' aria-label='Service restoration curves'>"
     )
@@ -275,7 +269,7 @@ def write_html(path: Path, net: Network, results: list[SimulationResult]) -> Non
 
     if results:
         best = max(results, key=lambda result: result.total_served)
-        parts.append(f"<h2>Events: {html.escape(best.policy_name)}</h2>")
+        parts.append(f"<{sub_tag}>Events: {html.escape(best.policy_name)}</{sub_tag}>")
         repairs = repair_events(net, best)
         failures = backup_failure_events(net, best)
         parts.append("<p><strong>Repairs:</strong> ")
@@ -290,5 +284,50 @@ def write_html(path: Path, net: Network, results: list[SimulationResult]) -> Non
         )
         parts.append("</p>")
 
+    return parts
+
+
+def write_report_html(
+    path: Path,
+    sections: Sequence[tuple[Network, list[SimulationResult]]],
+) -> None:
+    """Write one self-contained HTML report containing one or more scenarios."""
+
+    parts: list[str] = [
+        "<!doctype html>",
+        "<html lang='en'><head><meta charset='utf-8'>",
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>",
+        "<title>cascade-sim report</title>",
+        "<style>",
+        "body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:1040px;padding:0 1rem;color:#1b1b1b}",
+        "table{border-collapse:collapse;width:100%;margin:1.5rem 0}",
+        "th,td{border-bottom:1px solid #ddd;padding:.45rem .6rem;text-align:left}",
+        "th{background:#f5f5f5}",
+        "svg{max-width:100%;height:auto;border:1px solid #ddd;border-radius:8px}",
+        "code{background:#f3f3f3;padding:.1rem .3rem;border-radius:4px}",
+        ".legend{display:flex;gap:1rem;flex-wrap:wrap;margin:.75rem 0}",
+        ".swatch{display:inline-block;width:.9rem;height:.9rem;border-radius:2px;margin-right:.35rem}",
+        "nav a{margin-right:1rem}",
+        "section{margin-bottom:4rem;padding-top:1rem;border-top:2px solid #ddd}",
+        "</style></head><body>",
+    ]
+
+    if len(sections) > 1:
+        links = []
+        for net, _results in sections:
+            slug = html.escape(net.scenario.name.replace(" ", "-"))
+            links.append(f"<a href='#{slug}'>{html.escape(net.scenario.name)}</a>")
+        parts.append(f"<nav>{''.join(links)}</nav>")
+
+    for net, results in sections:
+        slug = html.escape(net.scenario.name.replace(" ", "-"))
+        parts.append(f"<section id='{slug}'>")
+        parts.extend(_scenario_section(net, results, level=1))
+        parts.append("</section>")
+
     parts.append("</body></html>")
     path.write_text("\n".join(parts) + "\n", encoding="utf-8")
+
+
+def write_html(path: Path, net: Network, results: list[SimulationResult]) -> None:
+    write_report_html(path, [(net, results)])

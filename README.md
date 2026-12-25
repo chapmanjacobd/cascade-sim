@@ -16,11 +16,13 @@ The `sandy-like` scenario starts with coastal substations, a fuel terminal, and 
 
 ## Run it
 
+Generate one report containing both the `sandy-like` and `historical-sandy` scenarios:
+
 ```sh
-uv run python -m cascade_sim --html report.html
+uv run python -m cascade_sim --compare-scenarios --html report.html
 ```
 
-Historical comparison scenario:
+Run a single scenario instead:
 
 ```sh
 uv run python -m cascade_sim --scenario historical-sandy --html report-historical.html

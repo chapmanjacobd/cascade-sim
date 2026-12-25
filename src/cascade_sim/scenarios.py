@@ -6,6 +6,8 @@ Hurricane Sandy, but it is a small fictional network, not a utility model.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from cascade_sim.model import Node, Scenario
 
 
@@ -249,6 +251,100 @@ def sandy_like(
                 "sub_west",
                 "fuel_harbor",
                 "water_coastal",
+            }
+        ),
+        initial_fuel_stock=initial_fuel_stock,
+        crews=crews,
+        horizon_hours=horizon_hours,
+    )
+
+
+def historical_sandy(
+    *,
+    crews: int = 4,
+    initial_fuel_stock: int = 240,
+    horizon_hours: int = 336,
+) -> Scenario:
+    """A scaled, historically calibrated Sandy proxy.
+
+    The repair durations and fuel constraints are anchored to published
+    post-Sandy metrics:
+
+    * Con Edison: about 1 million customers out; 50% restored in 3 days, 90%
+      in 8 days, 95% in 10 days, all restorable customers in 13 days.
+    * About 390,000 New York City customers lost power through wind-damaged
+      overhead distribution (140 miles of cable, ~1,000 poles, ~900
+      transformers).
+    * 40 of 53 New York Harbor petroleum terminals were in flooded areas;
+      pipelines stopped for 3-4 days and retail fuel remained constrained for
+      weeks. Only about one-third of sampled stations were operating on
+      Nov 2, rising to 72% by Nov 9.
+
+    This is still a small synthetic topology: four effective repair crews,
+    scaled service points, and no road/trucking logistics.  It is meant to
+    show the shape of the cascade, not to reproduce utility dispatch exactly.
+    """
+
+    base_nodes = {node.id: node for node in sandy_like().nodes}
+    replacements = {
+        "sub_coastal": {"repair_hours": 96},
+        "sub_harbor": {"repair_hours": 120},
+        "sub_west": {"repair_hours": 192},
+        "fuel_harbor": {"repair_hours": 216},
+        "water_coastal": {"repair_hours": 36},
+    }
+
+    nodes: list[Node] = []
+    for node in base_nodes.values():
+        if node.id == "gas_east":
+            node = replace(
+                node,
+                requires={
+                    "power": ("sub_east",),
+                    "fuel": ("fuel_reserve", "fuel_harbor", "fuel_inland"),
+                },
+            )
+        elif node.id in replacements:
+            node = replace(node, **replacements[node.id])
+        nodes.append(node)
+
+    nodes.extend(
+        [
+            Node(
+                id="fuel_reserve",
+                name="Emergency fleet fuel reserve",
+                kind="fuel_terminal",
+                requires={"power": ("sub_east",)},
+            ),
+            Node(
+                id="overhead_wind",
+                name="Wind-damaged overhead distribution",
+                kind="overhead",
+                requires={"power": ("bulk_grid",)},
+                service_value=39,
+                repair_hours=264,
+            ),
+        ]
+    )
+
+    return Scenario(
+        name="historical-sandy",
+        description=(
+            "A historically calibrated Sandy proxy: ~1 million Con Edison "
+            "customers out, flooded harbor fuel terminals, wind-damaged "
+            "overhead distribution, and generator-backed critical facilities. "
+            "Repair times and fuel limits are anchored to published Sandy "
+            "restoration milestones; topology and service points are scaled."
+        ),
+        nodes=tuple(nodes),
+        initial_damage=frozenset(
+            {
+                "sub_coastal",
+                "sub_harbor",
+                "sub_west",
+                "fuel_harbor",
+                "water_coastal",
+                "overhead_wind",
             }
         ),
         initial_fuel_stock=initial_fuel_stock,

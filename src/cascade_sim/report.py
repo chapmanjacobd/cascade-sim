@@ -52,17 +52,22 @@ def repair_events(net: Network, result: SimulationResult) -> list[tuple[int, str
     return events
 
 
+def hours_to_service_pct(result: SimulationResult, pct: float) -> int | None:
+    """First hour at or above ``pct`` percent of nominal service."""
+
+    threshold = pct / 100.0 * result.nominal_service
+    for snapshot in result.snapshots:
+        if snapshot.evaluation.served_value >= threshold:
+            return snapshot.hour
+    return None
+
+
 def compute_metrics(net: Network, result: SimulationResult) -> RunMetrics:
     horizon = result.horizon
     ideal = result.nominal_service * horizon
     service_pct = 100.0 * result.total_served / ideal if ideal else 0.0
 
-    threshold = 0.9 * result.nominal_service
-    hours_to_90: int | None = None
-    for snapshot in result.snapshots:
-        if snapshot.evaluation.served_value >= threshold:
-            hours_to_90 = snapshot.hour
-            break
+    hours_to_90 = hours_to_service_pct(result, 90.0)
 
     failures = backup_failure_events(net, result)
     starved = sum(snapshot.fuel_starved_crews for snapshot in result.snapshots)

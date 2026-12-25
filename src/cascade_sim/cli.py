@@ -18,7 +18,7 @@ from cascade_sim.report import (
     format_summary,
     write_html,
 )
-from cascade_sim.scenarios import sandy_like
+from cascade_sim.scenarios import historical_sandy, sandy_like
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,15 +26,19 @@ def build_parser() -> argparse.ArgumentParser:
         prog="cascade-sim",
         description="Simulate cascading infrastructure failures and compare restoration policies.",
     )
-    parser.add_argument("--scenario", default="sandy-like", choices=("sandy-like",))
-    parser.add_argument("--crews", type=int, default=3, help="number of repair crews")
+    parser.add_argument(
+        "--scenario",
+        default="sandy-like",
+        choices=("sandy-like", "historical-sandy"),
+    )
+    parser.add_argument("--crews", type=int, default=None, help="number of repair crews")
     parser.add_argument(
         "--fuel-stock",
         type=int,
-        default=72,
+        default=None,
         help="initial strategic fuel reserve in crew-hours",
     )
-    parser.add_argument("--horizon", type=int, default=168, help="simulation horizon in hours")
+    parser.add_argument("--horizon", type=int, default=None, help="simulation horizon in hours")
     parser.add_argument("--seed", type=int, default=0, help="seed for the random baseline")
     parser.add_argument("--html", type=Path, help="write a self-contained HTML report")
     return parser
@@ -42,11 +46,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    scenario = sandy_like(
-        crews=args.crews,
-        initial_fuel_stock=args.fuel_stock,
-        horizon_hours=args.horizon,
-    )
+    if args.scenario == "historical-sandy":
+        scenario = historical_sandy(
+            crews=4 if args.crews is None else args.crews,
+            initial_fuel_stock=240 if args.fuel_stock is None else args.fuel_stock,
+            horizon_hours=336 if args.horizon is None else args.horizon,
+        )
+    else:
+        scenario = sandy_like(
+            crews=3 if args.crews is None else args.crews,
+            initial_fuel_stock=72 if args.fuel_stock is None else args.fuel_stock,
+            horizon_hours=168 if args.horizon is None else args.horizon,
+        )
     net = Network(scenario)
 
     initial = initial_state(net)

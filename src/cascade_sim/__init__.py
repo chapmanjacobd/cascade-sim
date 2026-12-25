@@ -19,7 +19,7 @@ from cascade_sim.policies import (
     RandomPolicy,
     RolloutPolicy,
 )
-from cascade_sim.scenarios import sandy_like
+from cascade_sim.scenarios import historical_sandy, sandy_like
 
 __all__ = [
     "DependencyGreedy",
@@ -34,6 +34,7 @@ __all__ = [
     "SimState",
     "SimulationResult",
     "evaluate",
+    "historical_sandy",
     "initial_state",
     "run_hour",
     "sandy_like",
